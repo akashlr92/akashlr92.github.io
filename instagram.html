@@ -52,7 +52,7 @@ input{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px;width:240
 <script>
 const APP_ID = "1694929612178242";
 const VERSION = "v27.0";
-const SCOPE = "instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list,pages_read_engagement";
+const CONFIG_ID = "1710055023921795"; // Facebook Login for Business: instagram_basic, instagram_manage_insights, instagram_manage_comments, pages_show_list, pages_read_engagement
 let igId = null;
 
 const $ = id => document.getElementById(id);
@@ -68,7 +68,7 @@ window.fbAsyncInit = () => {
   FB.getLoginStatus(r => { if (r.status === "connected") start(); });
 };
 
-$("login").onclick = () => FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { scope: SCOPE });
+$("login").onclick = () => FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { config_id: CONFIG_ID });
 $("logout").onclick = () => FB.logout(() => location.reload());
 
 async function start() {
