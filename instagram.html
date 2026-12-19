@@ -25,7 +25,7 @@ input{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px;width:240
 </ol>
 <p>This page only reads. It never posts, comments, likes, follows or deletes anything. Your data stays in this browser tab: nothing is sent to or stored on our servers, and it is gone when you close the tab.</p>
 
-<p><button id="login" type="button">Continue with Facebook</button> <button id="logout" type="button" hidden>Log out</button></p>
+<p><button id="login" type="button">Continue with Facebook</button> <button id="logout" type="button" hidden>Log out</button> <a href="#" id="redirect" class="muted">No popup? Log in on a full page</a></p>
 <p id="status" class="muted"></p>
 
 <section id="me" hidden>
@@ -60,19 +60,26 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = n => n == null ? "–" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
 const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 const hook = c => esc((c || "(no caption)").split("\n")[0].slice(0, 90));
+// Redirect login (popup blocked / in-app browsers): Meta returns the token in the URL fragment, which never reaches a server.
+const hashToken = new URLSearchParams(location.hash.slice(1)).get("access_token");
+if (hashToken) history.replaceState(null, "", location.pathname);
 const api = (path, params = {}) => new Promise((ok, fail) =>
-  FB.api(path, "GET", params, r => (!r || r.error) ? fail(new Error(r && r.error ? r.error.message : "No answer from Meta")) : ok(r)));
+  FB.api(path, "GET", hashToken ? { ...params, access_token: hashToken } : params,
+         r => (!r || r.error) ? fail(new Error(r && r.error ? r.error.message : "No answer from Meta")) : ok(r)));
 
 window.fbAsyncInit = () => {
   FB.init({ appId: APP_ID, cookie: false, xfbml: false, version: VERSION });
-  FB.getLoginStatus(r => { if (r.status === "connected") start(); });
+  if (hashToken) start(); else FB.getLoginStatus(r => { if (r.status === "connected") start(); });
 };
 
 $("login").onclick = () => FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { config_id: CONFIG_ID });
-$("logout").onclick = () => FB.logout(() => location.reload());
+$("redirect").onclick = ev => { ev.preventDefault();
+  location.href = `https://www.facebook.com/${VERSION}/dialog/oauth?` + new URLSearchParams({ client_id: APP_ID, config_id: CONFIG_ID,
+    redirect_uri: location.origin + location.pathname, response_type: "token" }); };
+$("logout").onclick = () => hashToken ? location.reload() : FB.logout(() => location.reload());
 
 async function start() {
-  $("login").hidden = true; $("logout").hidden = false;
+  $("login").hidden = $("redirect").hidden = true; $("logout").hidden = false;
   $("status").textContent = "Finding your Instagram account…";
   try {
     const pages = await api("/me/accounts", { fields: "name,instagram_business_account{id,username}" });
