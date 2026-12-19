@@ -69,14 +69,15 @@ const api = (path, params = {}) => new Promise((ok, fail) =>
 
 window.fbAsyncInit = () => {
   FB.init({ appId: APP_ID, cookie: false, xfbml: false, version: VERSION });
-  if (hashToken) start(); else FB.getLoginStatus(r => { if (r.status === "connected") start(); });
+  if (hashToken) start(); else if (!sessionStorage.getItem("disconnected")) FB.getLoginStatus(r => { if (r.status === "connected") start(); });
 };
 
-$("login").onclick = () => FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { config_id: CONFIG_ID });
-$("redirect").onclick = ev => { ev.preventDefault();
+$("login").onclick = () => sessionStorage.removeItem("disconnected") || FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { config_id: CONFIG_ID });
+$("redirect").onclick = ev => { ev.preventDefault(); sessionStorage.removeItem("disconnected");
   location.href = `https://www.facebook.com/${VERSION}/dialog/oauth?` + new URLSearchParams({ client_id: APP_ID, config_id: CONFIG_ID,
     redirect_uri: location.origin + location.pathname, response_type: "token" }); };
-$("logout").onclick = () => hashToken ? location.reload() : FB.logout(() => location.reload());
+// Log out disconnects this page only (Facebook itself stays signed in); the token is dropped with the page.
+$("logout").onclick = () => { sessionStorage.setItem("disconnected", "1"); location.replace(location.pathname); };
 
 async function start() {
   $("login").hidden = $("redirect").hidden = true; $("logout").hidden = false;
