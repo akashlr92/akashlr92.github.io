@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instagram research – Shout AI Bro Research</title>
+<meta name="description" content="Read-only Instagram research for creators: your account's insights, what people ask in your comments, and any business or creator account's Reels against its own normal.">
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;line-height:1.5;color:#222}
+a{color:#1a5fd0} h1{margin-bottom:4px} .muted{color:#666;font-size:14px}
+button{font:inherit;padding:10px 16px;border-radius:6px;border:0;cursor:pointer}
+#login{background:#1877f2;color:#fff;font-weight:600;font-size:17px} #logout{background:#eee}
+section{border:1px solid #ddd;border-radius:8px;padding:12px 16px;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:14px} th,td{border-bottom:1px solid #eee;padding:6px;text-align:left;vertical-align:top}
+th{background:#fafafa} .num{text-align:right;white-space:nowrap} .hot{background:#fff4d6}
+input{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px;width:240px}
+.err{color:#b00020} .stat{display:inline-block;margin:6px 18px 6px 0} .stat b{display:block;font-size:22px}
+</style></head>
+<body>
+<h1>Instagram research</h1>
+<p class="muted">Shout AI Bro Research · read-only · uses Meta's official Instagram API · <a href="index.html">Home</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="data-deletion.html">Data deletion</a></p>
+
+<p>Connect your Instagram professional (business or creator) account, linked to a Facebook Page, to see:</p>
+<ol>
+<li><b>Your account:</b> views, reach and interactions in the last 28 days, and each recent post against your normal.</li>
+<li><b>Your comments:</b> what people ask on your recent posts.</li>
+<li><b>Any business or creator account:</b> its recent Reels against its own normal (median views), so you can see which ones broke out.</li>
+</ol>
+<p>This page only reads. It never posts, comments, likes, follows or deletes anything. Your data stays in this browser tab: nothing is sent to or stored on our servers, and it is gone when you close the tab.</p>
+
+<p><button id="login" type="button">Continue with Facebook</button> <button id="logout" type="button" hidden>Log out</button></p>
+<p id="status" class="muted"></p>
+
+<section id="me" hidden>
+<h2>1. Your account</h2>
+<div id="profile"></div>
+<div id="totals"></div>
+<h3>Recent posts vs your normal</h3>
+<div id="posts"></div>
+</section>
+
+<section id="comments" hidden>
+<h2>2. What people ask in your comments</h2>
+<p class="muted">Questions from the comments on your 10 latest posts (commenters' names are not shown or kept).</p>
+<div id="questions"></div>
+</section>
+
+<section id="lookup" hidden>
+<h2>3. Look up a business or creator account</h2>
+<form id="lookupForm"><input id="username" placeholder="instagram username" autocomplete="off" required> <button type="submit" style="background:#222;color:#fff">Check Reels</button></form>
+<p class="muted">Each Reel's views ÷ the median views of the account's other Reels. 2× or more is a breakout (highlighted). Personal and private accounts can't be read.</p>
+<div id="result"></div>
+</section>
+
+<script>
+const APP_ID = "1694929612178242";
+const VERSION = "v27.0";
+const SCOPE = "instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list,pages_read_engagement";
+let igId = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => n == null ? "–" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+const hook = c => esc((c || "(no caption)").split("\n")[0].slice(0, 90));
+const api = (path, params = {}) => new Promise((ok, fail) =>
+  FB.api(path, "GET", params, r => (!r || r.error) ? fail(new Error(r && r.error ? r.error.message : "No answer from Meta")) : ok(r)));
+
+window.fbAsyncInit = () => {
+  FB.init({ appId: APP_ID, cookie: false, xfbml: false, version: VERSION });
+  FB.getLoginStatus(r => { if (r.status === "connected") start(); });
+};
+
+$("login").onclick = () => FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { scope: SCOPE });
+$("logout").onclick = () => FB.logout(() => location.reload());
+
+async function start() {
+  $("login").hidden = true; $("logout").hidden = false;
+  $("status").textContent = "Finding your Instagram account…";
+  try {
+    const pages = await api("/me/accounts", { fields: "name,instagram_business_account{id,username}" });
+    const page = (pages.data || []).find(p => p.instagram_business_account);
+    if (!page) { $("status").innerHTML = '<span class="err">No Instagram professional account is linked to the Pages you shared. Link one to a Facebook Page and connect again.</span>'; return; }
+    igId = page.instagram_business_account.id;
+    $("status").textContent = `Connected: @${page.instagram_business_account.username} (via the Page "${page.name}").`;
+    $("me").hidden = $("comments").hidden = $("lookup").hidden = false;
+    loadMe(); loadComments();
+  } catch (e) { $("status").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+async function loadMe() {
+  try {
+    const p = await api(`/${igId}`, { fields: "username,followers_count,media_count" });
+    $("profile").innerHTML = `<p><b>@${esc(p.username)}</b> · ${fmt(p.followers_count)} followers · ${fmt(p.media_count)} posts</p>`;
+    const until = Math.floor(Date.now() / 1000), since = until - 28 * 86400;
+    const ins = await api(`/${igId}/insights`, { metric: "views,reach,accounts_engaged,total_interactions", period: "day", metric_type: "total_value", since, until });
+    const names = { views: "Views", reach: "Accounts reached", accounts_engaged: "Accounts engaged", total_interactions: "Interactions" };
+    $("totals").innerHTML = "<p>Last 28 days:</p>" + (ins.data || []).map(m => `<span class="stat"><b>${fmt(m.total_value ? m.total_value.value : null)}</b>${names[m.name] || m.name}</span>`).join("");
+  } catch (e) { $("totals").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  try {
+    const media = await api(`/${igId}/media`, { fields: "id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count", limit: 15 });
+    const rows = await Promise.all((media.data || []).map(async m => {
+      try {
+        const i = await api(`/${m.id}/insights`, { metric: "views,reach,saved,shares" });
+        const v = {}; (i.data || []).forEach(d => v[d.name] = d.values && d.values[0] ? d.values[0].value : null);
+        return { ...m, ...v };
+      } catch (e) { return m; }
+    }));
+    if (!rows.length) { $("posts").innerHTML = "<p>No posts yet.</p>"; return; }
+    const norm = median(rows.map(r => r.views).filter(v => v != null));
+    $("posts").innerHTML = `<p class="muted">Your normal: ${fmt(norm)} views per post.</p><table><tr><th>Post</th><th class="num">Views</th><th class="num">× normal</th><th class="num">Reach</th><th class="num">Saves</th><th class="num">Shares</th><th class="num">Likes</th></tr>` +
+      rows.map(r => { const x = norm && r.views != null ? r.views / norm : null;
+        return `<tr class="${x >= 2 ? "hot" : ""}"><td><a href="${esc(r.permalink)}" target="_blank" rel="noopener">${hook(r.caption)}</a><br><span class="muted">${esc((r.timestamp || "").slice(0, 10))} · ${esc(r.media_product_type || r.media_type)}</span></td><td class="num">${fmt(r.views)}</td><td class="num">${x ? x.toFixed(1) + "×" : "–"}</td><td class="num">${fmt(r.reach)}</td><td class="num">${fmt(r.saved)}</td><td class="num">${fmt(r.shares)}</td><td class="num">${fmt(r.like_count)}</td></tr>`; }).join("") + "</table>";
+  } catch (e) { $("posts").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function loadComments() {
+  try {
+    const media = await api(`/${igId}/media`, { fields: "id,caption,permalink", limit: 10 });
+    const out = [];
+    for (const m of media.data || []) {
+      const c = await api(`/${m.id}/comments`, { fields: "text,like_count,timestamp", limit: 100 });
+      (c.data || []).filter(x => /\?|kaise|kahan|which|how|where|link|kya/i.test(x.text || ""))
+        .forEach(x => out.push({ q: x.text, likes: x.like_count || 0, post: m }));
+    }
+    out.sort((a, b) => b.likes - a.likes);
+    $("questions").innerHTML = out.length ? "<table><tr><th>Question</th><th class=\"num\">Likes</th><th>On post</th></tr>" +
+      out.slice(0, 30).map(o => `<tr><td>${esc(o.q)}</td><td class="num">${o.likes}</td><td><a href="${esc(o.post.permalink)}" target="_blank" rel="noopener">${hook(o.post.caption)}</a></td></tr>`).join("") + "</table>"
+      : "<p>No questions in the comments on your recent posts yet.</p>";
+  } catch (e) { $("questions").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+$("lookupForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const user = $("username").value.trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(user)) { $("result").innerHTML = '<p class="err">Not an Instagram username.</p>'; return; }
+  $("result").textContent = "Reading…";
+  try {
+    const r = await api(`/${igId}`, { fields: `business_discovery.username(${user}){username,followers_count,media_count,media.limit(50){caption,timestamp,permalink,media_product_type,like_count,comments_count,view_count}}` });
+    const bd = r.business_discovery, media = (bd.media && bd.media.data) || [];
+    const reels = media.filter(m => m.media_product_type === "REELS" && m.view_count != null);
+    const old = m => (Date.now() - Date.parse(m.timestamp)) / 86400000 >= 2;
+    const rows = reels.map(m => { const others = reels.filter(o => o !== m && old(o)).map(o => o.view_count);
+      const base = others.length >= 5 ? median(others) : null; return { ...m, x: base ? m.view_count / base : null, base }; })
+      .sort((a, b) => (b.x || 0) - (a.x || 0));
+    const norm = median(reels.map(m => m.view_count));
+    $("result").innerHTML = `<p><b>@${esc(bd.username)}</b> · ${fmt(bd.followers_count)} followers · normal Reel: ${fmt(norm)} views · ${rows.filter(r => r.x >= 2).length} breakouts in the last ${media.length} posts</p>` +
+      (rows.length ? `<table><tr><th>Reel</th><th class="num">Views</th><th class="num">× normal</th><th class="num">Likes</th><th class="num">Comments</th></tr>` +
+      rows.map(m => `<tr class="${m.x >= 2 ? "hot" : ""}"><td><a href="${esc(m.permalink)}" target="_blank" rel="noopener">${hook(m.caption)}</a><br><span class="muted">${esc(m.timestamp.slice(0, 10))}</span></td><td class="num">${fmt(m.view_count)}</td><td class="num">${m.x ? m.x.toFixed(1) + "×" : "–"}</td><td class="num">${fmt(m.like_count)}</td><td class="num">${fmt(m.comments_count)}</td></tr>`).join("") + "</table>" : "<p>No Reels with views.</p>");
+  } catch (e) { $("result").innerHTML = `<p class="err">${esc(e.message)} (only business and creator accounts can be read)</p>`; }
+};
+</script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
+</body></html>
