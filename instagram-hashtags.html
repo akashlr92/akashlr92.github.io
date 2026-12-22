@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hashtag research – Shout AI Bro Research</title>
+<meta name="description" content="Read-only Instagram hashtag research for creators: the top posts under a hashtag and the Reels rising in the last 24 hours.">
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;line-height:1.5;color:#222}
+a{color:#1a5fd0} h1{margin-bottom:4px} .muted{color:#666;font-size:14px}
+button{font:inherit;padding:10px 16px;border-radius:6px;border:0;cursor:pointer}
+#login{background:#1877f2;color:#fff;font-weight:600;font-size:17px} #logout{background:#eee}
+section{border:1px solid #ddd;border-radius:8px;padding:12px 16px;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:14px} th,td{border-bottom:1px solid #eee;padding:6px;text-align:left;vertical-align:top}
+th{background:#fafafa} .num{text-align:right;white-space:nowrap} .hot{background:#fff4d6}
+input{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px;width:320px}
+.err{color:#b00020}
+</style></head>
+<body>
+<h1>Hashtag research</h1>
+<p class="muted">Shout AI Bro Research · read-only · uses Meta's official Instagram API · <a href="index.html">Home</a> · <a href="instagram.html">Instagram research</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="data-deletion.html">Data deletion</a></p>
+
+<p>Connect your Instagram professional (business or creator) account, linked to a Facebook Page, then type the hashtags of your niche to see:</p>
+<ol>
+<li><b>Top posts</b> under each hashtag (Meta's most popular).</li>
+<li><b>Rising Reels:</b> Reels posted in the last 24 hours, ranked by likes per hour against the hashtag's typical Reel, so you can spot a topic while it is still fresh.</li>
+</ol>
+<p>Meta's hashtag search shows public posts with likes and comments, but not who posted them or their views: open a post to see it on Instagram. Meta allows 30 different hashtags per Instagram account every 7 days (searching the same hashtag again doesn't count). This page only reads. It never posts, comments, likes, follows or deletes anything. Results stay in this browser tab: nothing is sent to or stored on our servers.</p>
+
+<p><button id="login" type="button">Continue with Facebook</button> <button id="logout" type="button" hidden>Log out</button> <a href="#" id="redirect" class="muted">No popup? Log in on a full page</a></p>
+<p id="status" class="muted"></p>
+
+<section id="search" hidden>
+<h2>Search hashtags</h2>
+<form id="tagForm"><input id="tags" placeholder="e.g. aitools, techhindi (up to 5)" autocomplete="off" required> <button type="submit" style="background:#222;color:#fff">Search</button></form>
+<p class="muted">Rising = at least 50 likes and 3× the hashtag's typical likes per hour (typical: the median Reel in its last 24 hours, at least 1 like per hour). Reels younger than 2 hours aren't ranked yet.</p>
+<div id="result"></div>
+</section>
+
+<script>
+const APP_ID = "1694929612178242";
+const VERSION = "v27.0";
+const CONFIG_ID = "1710055023921795"; // Facebook Login for Business (same login as instagram.html)
+const MIN_AGE_H = 2, MIN_LIKES = 50, RISING_X = 3, FLOOR = 1;
+let igId = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => n == null ? "–" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+const hook = c => esc((c || "(no caption)").split("\n")[0].slice(0, 90));
+const hashToken = new URLSearchParams(location.hash.slice(1)).get("access_token");
+if (hashToken) history.replaceState(null, "", location.pathname);
+const api = (path, params = {}) => new Promise((ok, fail) =>
+  FB.api(path, "GET", hashToken ? { ...params, access_token: hashToken } : params,
+         r => (!r || r.error) ? fail(new Error(r && r.error ? r.error.message : "No answer from Meta")) : ok(r)));
+
+window.fbAsyncInit = () => {
+  FB.init({ appId: APP_ID, cookie: false, xfbml: false, version: VERSION });
+  if (hashToken) start(); else if (!sessionStorage.getItem("disconnected")) FB.getLoginStatus(r => { if (r.status === "connected") start(); });
+};
+$("login").onclick = () => sessionStorage.removeItem("disconnected") || FB.login(r => { if (r.authResponse) start(); else $("status").textContent = "Not connected."; }, { config_id: CONFIG_ID });
+$("redirect").onclick = ev => { ev.preventDefault(); sessionStorage.removeItem("disconnected");
+  location.href = `https://www.facebook.com/${VERSION}/dialog/oauth?` + new URLSearchParams({ client_id: APP_ID, config_id: CONFIG_ID,
+    redirect_uri: location.origin + location.pathname, response_type: "token" }); };
+$("logout").onclick = () => { sessionStorage.setItem("disconnected", "1"); location.replace(location.pathname); };
+
+async function start() {
+  $("login").hidden = $("redirect").hidden = true; $("logout").hidden = false;
+  $("status").textContent = "Finding your Instagram account…";
+  try {
+    const pages = await api("/me/accounts", { fields: "name,instagram_business_account{id,username}" });
+    const page = (pages.data || []).find(p => p.instagram_business_account);
+    if (!page) { $("status").innerHTML = '<span class="err">No Instagram professional account is linked to the Pages you shared. Link one to a Facebook Page and connect again.</span>'; return; }
+    igId = page.instagram_business_account.id;
+    $("status").textContent = `Connected: @${page.instagram_business_account.username} (via the Page "${page.name}"). Hashtags are searched on behalf of this account.`;
+    $("search").hidden = false;
+  } catch (e) { $("status").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+const FIELDS = "id,caption,media_type,like_count,comments_count,permalink,timestamp";
+async function readTag(tag) {
+  const found = await api("/ig_hashtag_search", { user_id: igId, q: tag });
+  const id = found.data && found.data[0] && found.data[0].id;
+  if (!id) throw new Error(`Instagram has no hashtag #${tag}.`);
+  const top = await api(`/${id}/top_media`, { user_id: igId, fields: FIELDS, limit: 50 });
+  let recent = [], after = null;
+  for (let page = 0; page < 3; page++) {
+    const r = await api(`/${id}/recent_media`, { user_id: igId, fields: FIELDS, limit: 50, ...(after ? { after } : {}) });
+    recent = recent.concat(r.data || []);
+    after = r.paging && r.paging.cursors && r.paging.cursors.after;
+    if (!after || !(r.data || []).length) break;
+  }
+  return { top: top.data || [], recent };
+}
+
+function tagHtml(tag, d) {
+  const now = Date.now();
+  const reels = d.recent.filter(m => (m.media_type === "VIDEO" || /\/reel\//.test(m.permalink || "")) && m.like_count != null)
+    .map(m => { const age = (now - Date.parse(m.timestamp)) / 3600000; return { ...m, age, lph: age >= MIN_AGE_H ? m.like_count / age : null }; });
+  const ranked = reels.filter(m => m.lph != null);
+  const oldest = d.recent.length ? Math.max(...d.recent.map(m => (now - Date.parse(m.timestamp)) / 3600000)) : 0;
+  const norm = ranked.length >= 10 ? Math.max(median(ranked.map(m => m.lph)), FLOOR) : null;
+  const rising = ranked.map(m => ({ ...m, x: norm ? m.lph / norm : null }))
+    .filter(m => m.x != null && m.x >= RISING_X && m.like_count >= MIN_LIKES).sort((a, b) => b.x - a.x);
+  let h = `<h3>#${esc(tag)}</h3><p class="muted">${d.recent.length} posts in the last 24 hours (${reels.length} Reels)` +
+    (norm ? ` · typical Reel: ${norm.toFixed(1)} likes per hour` : " · not enough Reels yet for a typical rate") +
+    (oldest && oldest < 20 ? ` · busy hashtag: only the newest ${oldest.toFixed(0)} hours were reached` : "") + "</p>";
+  h += "<p><b>Rising Reels</b></p>" + (rising.length ? `<table><tr><th>Reel</th><th class="num">× typical</th><th class="num">Likes/hour</th><th class="num">Likes</th><th class="num">Comments</th><th class="num">Age (h)</th></tr>` +
+    rising.slice(0, 15).map(m => `<tr class="hot"><td><a href="${esc(m.permalink)}" target="_blank" rel="noopener">${hook(m.caption)}</a></td><td class="num">${m.x.toFixed(1)}×</td><td class="num">${m.lph.toFixed(1)}</td><td class="num">${fmt(m.like_count)}</td><td class="num">${fmt(m.comments_count)}</td><td class="num">${m.age.toFixed(1)}</td></tr>`).join("") + "</table>"
+    : "<p class=\"muted\">Nothing rising right now.</p>");
+  const top = d.top.filter(m => m.like_count != null).sort((a, b) => b.like_count - a.like_count).slice(0, 10);
+  h += "<p><b>Top posts</b></p>" + (top.length ? `<table><tr><th>Post</th><th>Type</th><th class="num">Likes</th><th class="num">Comments</th><th>Posted</th></tr>` +
+    top.map(m => `<tr><td><a href="${esc(m.permalink)}" target="_blank" rel="noopener">${hook(m.caption)}</a></td><td>${esc(m.media_type)}</td><td class="num">${fmt(m.like_count)}</td><td class="num">${fmt(m.comments_count)}</td><td>${esc((m.timestamp || "").slice(0, 10))}</td></tr>`).join("") + "</table>"
+    : "<p class=\"muted\">No top posts with visible likes.</p>");
+  return h;
+}
+
+$("tagForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const tags = [...new Set($("tags").value.split(/[\s,]+/).map(t => t.replace(/^#/, "").toLowerCase()).filter(Boolean))].slice(0, 5);
+  if (!tags.length || tags.some(t => !/^[\p{L}\p{N}_]{1,100}$/u.test(t))) { $("result").innerHTML = '<p class="err">Type hashtags made of letters, numbers or _.</p>'; return; }
+  $("result").textContent = "Reading…";
+  let html = "";
+  for (const t of tags) {
+    try { html += tagHtml(t, await readTag(t)); }
+    catch (e) { html += `<h3>#${esc(t)}</h3><p class="err">${esc(e.message)}</p>`; }
+    $("result").innerHTML = html;
+  }
+};
+</script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
+</body></html>
