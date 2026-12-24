@@ -5,7 +5,7 @@
 <style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6;color:#222}a{color:#1a5fd0}</style></head>
 <body>
 <h1>Privacy policy</h1>
-<p>Last updated: 23 December 2026</p>
+<p>Last updated: 24 December 2026</p>
 <p>Shout AI Bro Research ("the app") is a read-only YouTube and Instagram research tool run by the owner of the YouTube channel Shout AI Bro. It is available to creators as a web app at <a href="https://app.shoutaibro.com">app.shoutaibro.com</a> (free beta; paid plans later) and is also used by the channel owner. This policy covers both.</p>
 <h2>What the app accesses</h2>
 <ul>
@@ -22,6 +22,18 @@
 <li><b>The web app</b> (app.shoutaibro.com) runs on a server in India (Oracle Cloud, Mumbai). For each user it stores: the name and email from Google sign-in, the plan, daily usage counts, the research reports you run (deleted automatically after 30 days), and, only if you connect your channel, your Google access token, stored encrypted and used only to build your own reports, and the daily impression and click-through files that YouTube's Reporting API makes for your channel (deleted after 30 days, and at once when you disconnect your channel). The app sets one sign-in cookie that keeps you signed in; it is not used for tracking or advertising. Deleting your account in the app deletes all of this at once and revokes the channel access.</li>
 <li>The owner's own research also runs on the owner's computer. To analyse public titles, captions, comments and thumbnails, the app sends them to an AI model (Claude, by Anthropic).</li>
 <li>Data is not sold, not used for advertising, and not shared with anyone except as described here or when the law requires it.</li>
+</ul>
+<h2>How your data is protected</h2>
+<p>We protect the data the app holds, above all Google user data (your Google access token and your own channel's analytics), as follows:</p>
+<ul>
+<li><strong>Encryption in transit:</strong> the app and this website are served only over HTTPS (TLS). Plain HTTP requests are redirected to HTTPS, and browsers are told to use HTTPS only (HSTS). The app talks to Google's and Meta's APIs only over HTTPS.</li>
+<li><strong>Encryption at rest:</strong> if you connect your YouTube channel, your Google access and refresh tokens are encrypted before they are stored (Fernet: AES-128 with an HMAC-SHA256 integrity check). The encryption key is kept only on the server, outside the database and the app's code.</li>
+<li><strong>Least access:</strong> the app asks Google only for read-only permissions (youtube.readonly and yt-analytics.readonly), and only when you choose to connect your channel. Your token is used only to build your own reports, is never shown to anyone, and is never shared with or sold to anyone.</li>
+<li><strong>Secure sign-in cookie:</strong> the sign-in cookie is signed, HttpOnly (page scripts can't read it), Secure (sent only over HTTPS), SameSite=Lax, and expires after 30 days.</li>
+<li><strong>Locked-down server:</strong> the server's firewall accepts only web traffic (HTTPS, and HTTP to redirect it) and SSH. SSH accepts key-based login only; password login is turned off. Only the app's owner can sign in to the server. The app runs as its own system account without administrator rights, and its database, tokens and keys can be read only by that account.</li>
+<li><strong>Separation between users:</strong> each user's reports, token and channel data are stored under their own account and are shown only to them.</li>
+<li><strong>Short retention and deletion:</strong> data is kept only as long as described below. Disconnecting your channel deletes your token and your channel's files and revokes the app's access at Google; deleting your account deletes all your data.</li>
+<li><strong>If something goes wrong:</strong> if we learn that your data was accessed without permission, we will tell you by email without undue delay, revoke the affected tokens and fix the cause.</li>
 </ul>
 <h2>How long data is kept</h2>
 <ul>
